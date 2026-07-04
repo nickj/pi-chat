@@ -62,8 +62,14 @@ interface SlackConversation {
 	user?: string;
 }
 
-function cleanSlackBody(body: Record<string, unknown>): Record<string, unknown> {
-	return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null));
+function encodeSlackBody(body: Record<string, unknown>): URLSearchParams {
+	const params = new URLSearchParams();
+	for (const [key, value] of Object.entries(body)) {
+		if (value === undefined || value === null) continue;
+		if (typeof value === "object") params.set(key, JSON.stringify(value));
+		else params.set(key, String(value));
+	}
+	return params;
 }
 
 async function callSlack<T extends SlackResponseBase>(
@@ -73,8 +79,8 @@ async function callSlack<T extends SlackResponseBase>(
 ): Promise<T> {
 	const response = await fetch(`https://slack.com/api/${method}`, {
 		method: "POST",
-		headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
-		body: JSON.stringify(cleanSlackBody(body)),
+		headers: { authorization: `Bearer ${token}`, "content-type": "application/x-www-form-urlencoded" },
+		body: encodeSlackBody(body),
 	});
 	const data = (await response.json()) as T;
 	if (!response.ok || !data.ok) {
