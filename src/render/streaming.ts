@@ -15,7 +15,7 @@ export interface PreviewChunk {
 }
 
 export interface PreviewTransport {
-	create(text: string, parseMode?: "Markdown", replyToMessageId?: string): Promise<string>;
+	create(text: string, parseMode?: "Markdown", replyToMessageId?: string, replyThreadId?: string): Promise<string>;
 	edit(id: string, text: string, parseMode?: "Markdown"): Promise<void>;
 	delete(id: string): Promise<void>;
 }
@@ -27,14 +27,16 @@ export class StreamingPreview {
 	private rawText = "";
 	private chunks: PreviewChunk[] = [];
 	private replyToMessageId: string | undefined;
+	private replyThreadId: string | undefined;
 
 	constructor(service: ChatService, transport: PreviewTransport) {
 		this.service = service;
 		this.transport = transport;
 	}
 
-	setReplyTo(messageId: string | undefined): void {
+	setReplyTo(messageId: string | undefined, threadId?: string): void {
 		this.replyToMessageId = messageId;
+		this.replyThreadId = threadId;
 	}
 
 	reset(): void {
@@ -72,7 +74,8 @@ export class StreamingPreview {
 			const existing = this.chunks[index];
 			if (!existing) {
 				const replyTo = this.chunks.length === 0 ? this.replyToMessageId : undefined;
-				const id = await this.transport.create(text, rendered.parseMode, replyTo);
+				const replyThread = this.chunks.length === 0 ? this.replyThreadId : undefined;
+				const id = await this.transport.create(text, rendered.parseMode, replyTo, replyThread);
 				this.chunks.push({ id, text });
 				continue;
 			}

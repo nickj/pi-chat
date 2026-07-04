@@ -22,6 +22,7 @@ export interface StoredAttachment {
 
 export interface InboundMessageInput {
 	messageId?: string;
+	threadId?: string;
 	userId: string;
 	userName?: string;
 	roleIds?: string[];
@@ -44,6 +45,7 @@ export interface ChatRecordBase {
 export interface InboundMessageRecord extends ChatRecordBase {
 	type: "inbound";
 	messageId: string;
+	threadId?: string;
 	userId: string;
 	userName?: string;
 	roleIds?: string[];
@@ -108,6 +110,7 @@ export interface DispatchableJob {
 	job: PendingJob;
 	prompt: string;
 	triggerMessageId?: string;
+	triggerThreadId?: string;
 }
 
 export interface ChatHistoryQuery {

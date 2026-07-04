@@ -61,6 +61,8 @@ function buildResolvedConversation(
 	const accountDir = getAccountStorageDir(accountId);
 	const conversationDir = getChannelStorageDir(accountId, channelKey);
 	const workspaceDir = join(conversationDir, "workspace");
+	const access = mergeAccess(account.access, channel.access);
+	if (account.service === "slack") delete access.allowedRoleIds;
 	return {
 		service: account.service,
 		botName: config.botName?.trim() || "pi",
@@ -70,7 +72,7 @@ function buildResolvedConversation(
 		channel,
 		conversationId: `${accountId}/${channelKey}`,
 		conversationName: `${account.name ?? accountId} / ${channel.name ?? channelKey}`,
-		access: mergeAccess(account.access, channel.access),
+		access,
 		gondolinSecrets: mergeGondolinSecrets(config.gondolin, account.gondolin, channel.gondolin),
 		accountDir,
 		sharedDir: join(accountDir, "shared"),

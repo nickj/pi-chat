@@ -446,6 +446,7 @@ export default function (pi: ExtensionAPI) {
 	let pendingChatDispatch = false;
 	let pendingControlAction: (() => Promise<void>) | undefined;
 	let activeTriggerMessageId: string | undefined;
+	let activeTriggerThreadId: string | undefined;
 
 	function persistChatState(conversationId?: string): void {
 		pi.appendEntry<PersistedChatState>(SESSION_STATE_CUSTOM_TYPE, { conversationId });
@@ -1082,9 +1083,10 @@ export default function (pi: ExtensionAPI) {
 		try {
 			chatTurnInFlight = true;
 			activeTriggerMessageId = next.triggerMessageId;
+			activeTriggerThreadId = next.triggerThreadId;
 			queuedOutboundAttachments = [];
 			pendingChatDispatch = true;
-			liveConnection?.setReplyTo(activeTriggerMessageId);
+			liveConnection?.setReplyTo(activeTriggerMessageId, activeTriggerThreadId);
 			startTypingLoop();
 			pi.sendUserMessage(next.prompt);
 			updateStatus(ctx);
@@ -1440,7 +1442,7 @@ export default function (pi: ExtensionAPI) {
 		if (liveConnection && finalText) {
 			try {
 				remoteMessageId = await Promise.race([
-					liveConnection.send(finalText, attachmentPaths, ctx.signal, activeTriggerMessageId),
+					liveConnection.send(finalText, attachmentPaths, ctx.signal, activeTriggerMessageId, activeTriggerThreadId),
 					new Promise<string>((_, reject) => setTimeout(() => reject(new Error("send timed out")), 120000)),
 					waitForAbort(ctx.signal),
 				]);

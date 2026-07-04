@@ -207,6 +207,7 @@ export class ConversationRuntime {
 			type: "inbound",
 			...buildBaseRecordFields(this.conversation, this.nextRecordId),
 			messageId,
+			threadId: normalized.threadId,
 			userId: normalized.userId,
 			userName: normalized.userName,
 			roleIds: normalized.roleIds,
@@ -242,7 +243,12 @@ export class ConversationRuntime {
 		if (!job) return undefined;
 		this.activeJob = job;
 		const triggerRecord = getLatestTriggerRecord(this.records, job);
-		return { job, prompt: this.buildPrompt(job), triggerMessageId: triggerRecord?.messageId };
+		return {
+			job,
+			prompt: this.buildPrompt(job),
+			triggerMessageId: triggerRecord?.messageId,
+			triggerThreadId: triggerRecord?.threadId,
+		};
 	}
 
 	private buildPrompt(job: PendingJob): string {

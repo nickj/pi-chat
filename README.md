@@ -1,6 +1,6 @@
 # pi-chat
 
-A pi extension that bridges Discord and Telegram channels to a sandboxed pi session. Each connected channel gets its own [Gondolin](https://github.com/earendil-works/gondolin) micro-VM with persistent workspace, shared storage, memory, and skills.
+A pi extension that bridges Discord, Telegram, and Slack channels to a sandboxed pi session. Each connected channel gets its own [Gondolin](https://github.com/earendil-works/gondolin) micro-VM with persistent workspace, shared storage, memory, and skills.
 
 ## Quick Start
 
@@ -21,14 +21,14 @@ pi -e /path/to/pi-chat
 
 - [QEMU](https://www.qemu.org/) installed (`brew install qemu` on macOS)
 - Gondolin guest image (downloaded automatically on first connect)
-- A Discord bot token or Telegram bot token
+- A Discord bot token, Telegram bot token, or Slack bot/app tokens
 - `tmux` for multi-channel worker orchestration
 
 ---
 
 ## Features
 
-- **Discord server channels** and **Telegram DMs/groups**
+- **Discord server channels**, **Telegram DMs/groups**, and **Slack channels/DMs**
 - **Gondolin VM sandbox** per connection — tools run inside an isolated Alpine Linux micro-VM
 - **Persistent workspace** and **shared storage** across sessions
 - **Streamed preview** responses with edit-in-place
@@ -59,6 +59,17 @@ pi -e /path/to/pi-chat
 2. Run `/chat-config` → Create account → Telegram
 3. Enter your bot token
 4. Add DMs or groups through the guided setup
+
+### Slack
+
+1. Create or open a Slack app
+2. Enable **Socket Mode**
+3. Create an app-level token (`xapp-...`) with `connections:write`
+4. Install a bot token (`xoxb-...`) with `chat:write`, `files:read`, `files:write`, `users:read`, `team:read`, conversation read scopes, and conversation history scopes
+5. Subscribe the bot to `message.channels`, `message.groups`, `message.im`, and `message.mpim`
+6. Run `/chat-config` → Create account → Slack and configure conversations
+
+Slack replies are posted in threads. Slack roles are unsupported; use allowed users for access restrictions.
 
 ---
 
