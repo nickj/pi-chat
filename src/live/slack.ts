@@ -13,7 +13,7 @@ import type { LiveConnection, LiveConnectionHandlers, ResumeState } from "./type
 interface SlackResponseBase {
 	ok: boolean;
 	error?: string;
-	response_metadata?: { next_cursor?: string };
+	response_metadata?: { next_cursor?: string; messages?: string[]; warnings?: string[] };
 }
 
 interface SlackSocketOpenResponse extends SlackResponseBase {
@@ -88,6 +88,10 @@ interface SlackSocketEnvelope {
 	payload?: SlackEventsPayload;
 }
 
+function cleanSlackBody(body: Record<string, unknown>): Record<string, unknown> {
+	return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null));
+}
+
 async function callSlack<T extends SlackResponseBase>(
 	token: string,
 	method: string,
@@ -97,11 +101,16 @@ async function callSlack<T extends SlackResponseBase>(
 	const response = await fetch(`https://slack.com/api/${method}`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
-		body: JSON.stringify(body),
+		body: JSON.stringify(cleanSlackBody(body)),
 		signal,
 	});
 	const data = (await response.json()) as T;
-	if (!response.ok || !data.ok) throw new Error(data.error || `Slack API ${method} failed`);
+	if (!response.ok || !data.ok) {
+		const details = [data.error || `Slack API ${method} failed`, ...(data.response_metadata?.messages ?? [])].join(
+			": ",
+		);
+		throw new Error(`${method}: ${details}`);
+	}
 	return data;
 }
 
@@ -224,10 +233,10 @@ async function catchUp(
 	do {
 		const page = await callSlack<SlackHistoryResponse>(account.botToken, "conversations.history", {
 			channel: conversation.channel.id,
-			oldest,
+			...(oldest ? { oldest } : {}),
 			inclusive: false,
 			limit: 200,
-			cursor,
+			...(cursor ? { cursor } : {}),
 		});
 		for (const message of page.messages ?? []) {
 			if (message.ts) byTs.set(message.ts, { ...message, channel: message.channel || conversation.channel.id });
@@ -244,10 +253,10 @@ async function catchUp(
 						{
 							channel: conversation.channel.id,
 							ts: message.ts,
-							oldest,
+							...(oldest ? { oldest } : {}),
 							inclusive: false,
 							limit: 200,
-							cursor: repliesCursor,
+							...(repliesCursor ? { cursor: repliesCursor } : {}),
 						},
 					);
 					const replyMessages: SlackMessageEvent[] = repliesPage.messages ?? [];

@@ -10,7 +10,7 @@ import type { AccountDraft, DiscoveryProvider } from "./types.js";
 interface SlackResponseBase {
 	ok: boolean;
 	error?: string;
-	response_metadata?: { next_cursor?: string; warnings?: string[] };
+	response_metadata?: { next_cursor?: string; warnings?: string[]; messages?: string[] };
 }
 
 interface SlackAuthTest extends SlackResponseBase {
@@ -62,6 +62,10 @@ interface SlackConversation {
 	user?: string;
 }
 
+function cleanSlackBody(body: Record<string, unknown>): Record<string, unknown> {
+	return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null));
+}
+
 async function callSlack<T extends SlackResponseBase>(
 	token: string,
 	method: string,
@@ -70,10 +74,15 @@ async function callSlack<T extends SlackResponseBase>(
 	const response = await fetch(`https://slack.com/api/${method}`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
-		body: JSON.stringify(body),
+		body: JSON.stringify(cleanSlackBody(body)),
 	});
 	const data = (await response.json()) as T;
-	if (!response.ok || !data.ok) throw new Error(data.error || `Slack API ${method} failed`);
+	if (!response.ok || !data.ok) {
+		const details = [data.error || `Slack API ${method} failed`, ...(data.response_metadata?.messages ?? [])].join(
+			": ",
+		);
+		throw new Error(`${method}: ${details}`);
+	}
 	return data;
 }
 
@@ -111,7 +120,7 @@ async function listSlackUsers(botToken: string): Promise<SlackUser[]> {
 	do {
 		const page = await callSlack<SlackUsersList>(botToken, "users.list", {
 			limit: 200,
-			cursor,
+			...(cursor ? { cursor } : {}),
 		});
 		users.push(...(page.members ?? []));
 		cursor = page.response_metadata?.next_cursor || undefined;
@@ -127,7 +136,7 @@ async function listSlackConversations(botToken: string): Promise<SlackConversati
 			exclude_archived: true,
 			limit: 200,
 			types: "public_channel,private_channel,im,mpim",
-			cursor,
+			...(cursor ? { cursor } : {}),
 		});
 		channels.push(...(page.channels ?? []));
 		cursor = page.response_metadata?.next_cursor || undefined;
