@@ -96,6 +96,7 @@ const CHAT_CONVERSATION_FLAG = "chat-conversation";
 const WORKER_TMUX_PREFIX = "pi-chat-worker-";
 const DASHBOARD_TMUX_SESSION = "pi-chat-dashboard";
 const WORKER_STATUS_DIR = join(CHAT_HOME, "worker-status");
+const WORKING_REACTION = "eyes";
 
 interface WorkerStatusSnapshot {
 	conversationId: string;
@@ -697,9 +698,9 @@ export default function (pi: ExtensionAPI) {
 								text: `[secret stored: ${secretResult.name} at /workspace/.secrets/${secretResult.name}]`,
 								mentionedBot: true,
 							};
-							await runtime.ingestInbound(notification, checkpoint);
+							const result = await runtime.ingestInbound(notification, checkpoint);
 							await tryDispatch(ctx);
-							return;
+							return { jobQueued: result.jobQueued };
 						}
 						const control = runtime.isArmed() ? runtime.parseControlCommand(input) : undefined;
 						if (control === "stop") {
@@ -746,8 +747,9 @@ export default function (pi: ExtensionAPI) {
 							await queueNewSession();
 							return;
 						}
-						await runtime.ingestInbound(input, checkpoint);
+						const result = await runtime.ingestInbound(input, checkpoint);
 						await tryDispatch(ctx);
+						return { jobQueued: result.jobQueued };
 					},
 					onCaughtUp: async () => {
 						runtime?.armAfterCurrentTail();
@@ -897,6 +899,19 @@ export default function (pi: ExtensionAPI) {
 			typingInterval = undefined;
 		}
 		void liveConnection?.stopTyping();
+	}
+
+	async function clearActiveWorkingReaction(): Promise<void> {
+		const messageId = activeTriggerMessageId;
+		activeTriggerMessageId = undefined;
+		activeTriggerThreadId = undefined;
+		liveConnection?.setReplyTo(undefined);
+		if (!messageId) return;
+		try {
+			await liveConnection?.removeReaction?.(messageId, WORKING_REACTION);
+		} catch {
+			// Slack reaction cleanup is best-effort.
+		}
 	}
 
 	pi.registerTool({
@@ -1097,6 +1112,7 @@ export default function (pi: ExtensionAPI) {
 			stopTypingLoop();
 			const message = error instanceof Error ? error.message : String(error);
 			await runtime.failActiveJob(`dispatch failed: ${message}`);
+			await clearActiveWorkingReaction();
 			updateStatus(ctx, message);
 		}
 	}
@@ -1104,6 +1120,7 @@ export default function (pi: ExtensionAPI) {
 	async function disconnectRuntime(ctx: ExtensionContext, clearPersistedState = true): Promise<void> {
 		stopTypingLoop();
 		stopWorkerStatusLoop();
+		await clearActiveWorkingReaction();
 		if (runtime) await writeWorkerStatus(ctx, "disconnected").catch(() => undefined);
 		const connection = liveConnection;
 		liveConnection = undefined;
@@ -1407,6 +1424,7 @@ export default function (pi: ExtensionAPI) {
 			stopTypingLoop();
 			chatTurnInFlight = false;
 			await runtime.failActiveJob("aborted");
+			await clearActiveWorkingReaction();
 			const action = pendingControlAction;
 			pendingControlAction = undefined;
 			if (action) {
@@ -1430,6 +1448,7 @@ export default function (pi: ExtensionAPI) {
 					// ignore secondary send failure
 				}
 			}
+			await clearActiveWorkingReaction();
 			ctx.ui.notify(errorMessage, "error");
 			updateStatus(ctx, errorMessage);
 			await tryDispatch(ctx);
@@ -1452,11 +1471,13 @@ export default function (pi: ExtensionAPI) {
 				chatTurnInFlight = false;
 				if (error instanceof Error && error.name === "AbortError") {
 					await runtime.failActiveJob("aborted");
+					await clearActiveWorkingReaction();
 					updateStatus(ctx);
 					await tryDispatch(ctx);
 					return;
 				}
 				await runtime.failActiveJob(`send failed: ${message}`);
+				await clearActiveWorkingReaction();
 				updateStatus(ctx, message);
 				await tryDispatch(ctx);
 				return;
@@ -1464,6 +1485,7 @@ export default function (pi: ExtensionAPI) {
 		}
 		chatTurnInFlight = false;
 		await runtime.completeActiveJob(finalText, remoteMessageId, attachmentPaths);
+		await clearActiveWorkingReaction();
 		updateStatus(ctx);
 		await tryDispatch(ctx);
 	});

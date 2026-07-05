@@ -288,6 +288,34 @@ async function catchUp(
 	}
 }
 
+async function addSlackReaction(
+	account: SlackAccountConfig,
+	channel: string,
+	timestamp: string,
+	name: string,
+): Promise<void> {
+	try {
+		await callSlack(account.botToken, "reactions.add", { channel, timestamp, name });
+	} catch (error) {
+		if (error instanceof Error && error.message.includes("already_reacted")) return;
+		throw error;
+	}
+}
+
+async function removeSlackReaction(
+	account: SlackAccountConfig,
+	channel: string,
+	timestamp: string,
+	name: string,
+): Promise<void> {
+	try {
+		await callSlack(account.botToken, "reactions.remove", { channel, timestamp, name });
+	} catch (error) {
+		if (error instanceof Error && error.message.includes("no_reaction")) return;
+		throw error;
+	}
+}
+
 async function postSlackMessage(
 	account: SlackAccountConfig,
 	channel: string,
@@ -405,14 +433,44 @@ export async function connectSlackLive(
 		disconnectFired = true;
 		void handlers.onDisconnect?.();
 	};
+	const addWorkingReaction = async (messageId: string): Promise<boolean> => {
+		try {
+			await addSlackReaction(account, conversation.channel.id, messageId, "eyes");
+			return true;
+		} catch {
+			// Missing reactions:write or message-specific Slack errors should not block chat handling.
+			return false;
+		}
+	};
+	const removeWorkingReaction = async (messageId: string): Promise<void> => {
+		try {
+			await removeSlackReaction(account, conversation.channel.id, messageId, "eyes");
+		} catch {
+			// Best-effort only.
+		}
+	};
 	const processEvent = async (event: SlackMessageEvent): Promise<void> => {
 		const eventKey = `${event.channel || conversation.channel.id}:${event.ts || "unknown"}:${event.subtype || "message"}`;
 		if (seenEvents.has(eventKey)) return;
 		seenEvents.add(eventKey);
 		if (seenEvents.size > 5000) seenEvents.clear();
-		const input = await messageToInput(conversation, account, event, userCache);
-		if (!input) return;
-		await handlers.onMessage(input, { cursor: input.messageId, messageId: input.messageId });
+		const reactionMessageId =
+			event.channel === conversation.channel.id &&
+			event.ts &&
+			isSupportedMessageEvent(event) &&
+			event.user !== account.botUserId
+				? event.ts
+				: undefined;
+		const reactionAdded = reactionMessageId ? await addWorkingReaction(reactionMessageId) : false;
+		let keepReaction = false;
+		try {
+			const input = await messageToInput(conversation, account, event, userCache);
+			if (!input) return;
+			const result = await handlers.onMessage(input, { cursor: input.messageId, messageId: input.messageId });
+			keepReaction = result?.jobQueued ?? false;
+		} finally {
+			if (reactionAdded && reactionMessageId && !keepReaction) await removeWorkingReaction(reactionMessageId);
+		}
 	};
 	const onMessage = (data: WebSocket.RawData) => {
 		void (async () => {
@@ -472,5 +530,11 @@ export async function connectSlackLive(
 		syncPreview: async (markdown, done = false) => preview.update(markdown, done),
 		clearPreview: async () => preview.clear(),
 		setReplyTo: (messageId, threadId) => preview.setReplyTo(messageId, threadId),
+		addReaction: async (messageId, emoji) => {
+			await addSlackReaction(account, conversation.channel.id, messageId, emoji);
+		},
+		removeReaction: async (messageId, emoji) => {
+			await removeSlackReaction(account, conversation.channel.id, messageId, emoji);
+		},
 	};
 }

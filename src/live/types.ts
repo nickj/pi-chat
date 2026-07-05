@@ -1,8 +1,15 @@
 import type { ResolvedConversation } from "../core/config-types.js";
 import type { InboundMessageInput } from "../core/runtime-types.js";
 
+export interface LiveMessageResult {
+	jobQueued?: boolean;
+}
+
 export interface LiveConnectionHandlers {
-	onMessage(input: InboundMessageInput, checkpoint?: { cursor?: string; messageId?: string }): Promise<void>;
+	onMessage(
+		input: InboundMessageInput,
+		checkpoint?: { cursor?: string; messageId?: string },
+	): Promise<LiveMessageResult | undefined>;
 	onCaughtUp(): Promise<void>;
 	onError(error: Error): Promise<void>;
 	onDisconnect?(): Promise<void>;
@@ -29,4 +36,6 @@ export interface LiveConnection {
 	syncPreview(markdown: string, done?: boolean): Promise<string[]>;
 	clearPreview(): Promise<void>;
 	setReplyTo(messageId: string | undefined, threadId?: string): void;
+	addReaction?(messageId: string, emoji: string): Promise<void>;
+	removeReaction?(messageId: string, emoji: string): Promise<void>;
 }

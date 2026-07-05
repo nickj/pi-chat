@@ -18,7 +18,7 @@ const SLACK_SETUP_HELP = `Slack setup requirements:
 2. Enable Socket Mode.
 3. Create an app-level token (xapp-...) with connections:write.
 4. Install a bot token (xoxb-...) with scopes:
-   chat:write, files:read, files:write, users:read, team:read,
+   chat:write, reactions:write, files:read, files:write, users:read, team:read,
    channels:read, groups:read, im:read, mpim:read,
    channels:history, groups:history, im:history, mpim:history.
 5. Subscribe the bot to events:
