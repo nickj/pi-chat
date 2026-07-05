@@ -1058,8 +1058,9 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params) {
 			if (!liveConnection) throw new Error("chat_request_secret requires an active chat connection");
 			const { requestId, widgetUrl } = createSecretRequest(params.name, params.description);
+			const linkText = liveConnection.conversation.service === "slack" ? `[open secure form](${widgetUrl})` : widgetUrl;
 			await liveConnection.sendImmediate(
-				`🔑 Secret requested: ${params.description}\n\nOpen this link, paste your secret, then copy the encrypted result back into this chat:\n${widgetUrl}`,
+				`🔑 Secret requested: ${params.description}\n\nOpen this link, paste your secret, then copy the encrypted result back into this chat:\n${linkText}`,
 			);
 			return {
 				content: [
